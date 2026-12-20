@@ -1,0 +1,15 @@
+{
+  "name": "aegisguard-ai",
+  "version": "1.0.0",
+  "description": "AegisGuard AI — Four-Class LLM Prompt Safety Classification (BRAC University CSE440)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "verify": "node scripts/verify_node_inference.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}

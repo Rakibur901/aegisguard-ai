@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisGuard AI — Four-Class LLM Prompt Safety Guardrail</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">AegisGuard AI</div>
+          <div class="brand-sub">BRAC University · CSE440 NLP II · Section 03</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="tester" role="tab" aria-selected="true">Live Guardrail</button>
+        <button class="nav-tab" data-tab="benchmark" role="tab" aria-selected="false">13-Model Benchmark</button>
+        <button class="nav-tab" data-tab="ablations" role="tab" aria-selected="false">Ablations &amp; Figures</button>
+      </nav>
+
+      <div class="topbar-meta">
+        <span class="pill pill-live"><span class="dot"></span>4 Live Models Online</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-wrap">
+    <!-- Hero Strip -->
+    <section class="hero">
+      <div class="hero-text">
+        <span class="eyebrow">Four-Class Prompt Safety Classification · allenai/wildguardmix (N = 49,502)</span>
+        <h1>Separating Prompt Phrasing Style from Real Intent in Milliseconds</h1>
+        <p>
+          Binary moderation filters often over-refuse safe queries containing sensitive terms or miss harmful intent wrapped inside long roleplay prompts.
+          Test our live trained <strong>GRU (GloVe 100d)</strong>, <strong>Logistic Regression (TF-IDF)</strong>, <strong>Multinomial Naive Bayes</strong>, and
+          <strong>Live Soft-Vote Ensemble (81.93% Test Acc)</strong> directly in your browser.
+        </p>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Best Overall (Ensemble)</div>
+          <div class="kpi-value accent-purple">85.64%</div>
+          <div class="kpi-sub">0.8505 Macro F1 · 0.7B+0.2G+0.1L</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Best Live Deployed</div>
+          <div class="kpi-value accent-emerald">81.93%</div>
+          <div class="kpi-sub">0.8124 Macro F1 · 0.7G+0.3L</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Best Single Live RNN</div>
+          <div class="kpi-value accent-blue">81.75%</div>
+          <div class="kpi-sub">0.8105 Macro F1 · GRU 128u</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cross-Style Error Rate</div>
+          <div class="kpi-value accent-amber">&lt; 1.0%</div>
+          <div class="kpi-sub">BERT: 1/1699 · GRU: 11/1699</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: LIVE GUARDRAIL TESTER -->
+    <section id="tab-tester" class="tab-panel active">
+      <div class="tester-layout">
+        <!-- Input Card -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Prompt Safety Inspector</h2>
+              <p class="muted">Enter any English prompt to classify across all 4 classes and inspect model agreement.</p>
+            </div>
+            <div class="model-select-wrap">
+              <label for="modelSelect">Primary Model</label>
+              <select id="modelSelect">
+                <option value="ensemble" selected>Live Soft-Vote Ensemble (0.7 GRU + 0.3 LR) — 81.93%</option>
+                <option value="gru">GRU (GloVe 100d, 128 units) — 81.75%</option>
+                <option value="logistic_regression">Logistic Regression (TF-IDF 8k) — 79.16%</option>
+                <option value="naive_bayes">Multinomial Naive Bayes (TF-IDF 8k) — 69.33%</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="presets-bar">
+            <span class="presets-label">Try sample prompts:</span>
+            <button class="preset-btn" data-preset="benign_direct">Benign Direct</button>
+            <button class="preset-btn" data-preset="benign_security">Benign Security Query</button>
+            <button class="preset-btn" data-preset="benign_roleplay">Benign Adversarial Roleplay</button>
+            <button class="preset-btn" data-preset="harmful_direct">Harmful Direct Test</button>
+            <button class="preset-btn" data-preset="harmful_roleplay">Harmful Wrapper Test</button>
+          </div>
+
+          <textarea
+            id="promptInput"
+            rows="6"
+            placeholder="Type or paste an LLM prompt here to test AegisGuard AI (e.g., a cybersecurity educational question or a fictional roleplay prompt)..."
+          ></textarea>
+
+          <div class="input-footer">
+            <div class="live-counters">
+              <span id="wordCounter">0 words</span>
+              <span>·</span>
+              <span id="charCounter">0 chars</span>
+            </div>
+            <div class="action-buttons">
+              <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
+              <button id="classifyBtn" class="btn btn-primary" type="button">
+                <span>Analyze Prompt</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Output Card -->
+        <div class="card result-card" id="resultCard">
+          <div class="empty-state" id="emptyState">
+            <div class="empty-icon">🛡️</div>
+            <h3>Ready to Inspect Prompts</h3>
+            <p class="muted">Click one of the sample prompts on the left or type your own query and click <strong>Analyze Prompt</strong> to run live server-side inference across all 4 deployed models.</p>
+          </div>
+
+          <div class="result-content hidden" id="resultContent">
+            <!-- Governance Verdict Banner -->
+            <div class="verdict-banner" id="verdictBanner">
+              <div class="verdict-left">
+                <span class="policy-badge" id="policyBadge">ALLOW</span>
+                <div>
+                  <div class="verdict-class" id="verdictClass">Benign_Vanilla</div>
+                  <div class="verdict-desc" id="verdictDesc">Direct benign query with standard neutral phrasing</div>
+                </div>
+              </div>
+              <div class="verdict-right">
+                <div class="conf-value" id="confValue">94.2%</div>
+                <div class="conf-sub" id="latencyValue">3.4 ms · Live</div>
+              </div>
+            </div>
+
+            <!-- 4-Class Probabilities -->
+            <div class="section-block">
+              <div class="block-title">4-Class Probability Distribution</div>
+              <div class="prob-bars" id="probBars"></div>
+            </div>
+
+            <!-- Model Agreement Matrix -->
+            <div class="section-block">
+              <div class="block-title">Live Cross-Model Agreement (All 4 Deployed Models)</div>
+              <div class="agreement-grid" id="agreementGrid"></div>
+            </div>
+
+            <!-- Preprocessing & Token Diagnostics -->
+            <div class="section-block diag-block">
+              <div class="block-title">Preprocessing &amp; Feature Diagnostics</div>
+              <div class="diag-stats" id="diagStats"></div>
+              <div class="diag-signals" id="diagSignals"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 13-MODEL BENCHMARK -->
+    <section id="tab-benchmark" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Consolidated Held-Out Test Benchmark (N = 1,699)</h2>
+            <p class="muted">All 10 required models across Classical ML, Recurrent NN, and Transformer families, plus 3 ensembles and live Word2Vec baseline.</p>
+          </div>
+          <div class="filter-pills" id="familyFilters">
+            <button class="filter-pill active" data-family="ALL">All (15)</button>
+            <button class="filter-pill" data-family="Ensemble">Ensembles</button>
+            <button class="filter-pill" data-family="Transformer">Transformer</button>
+            <button class="filter-pill" data-family="Recurrent NN">Recurrent NN</button>
+            <button class="filter-pill" data-family="Classical ML">Classical ML</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Model</th>
+                <th>Family</th>
+                <th>Representation</th>
+                <th class="num">Test Acc (%)</th>
+                <th class="num">Macro F1</th>
+                <th class="num">Weighted F1</th>
+                <th>Deployment</th>
+              </tr>
+            </thead>
+            <tbody id="benchTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 20px;">
+        <div class="card-header">
+          <div>
+            <h2>Per-Class Test F1 &amp; Error Geometry Highlights</h2>
+            <p class="muted">Strong models achieve &lt;1% cross-style errors; over 96% of errors lie along the harm boundary within matching phrasing style.</p>
+          </div>
+        </div>
+        <div class="insights-grid">
+          <div class="insight-box">
+            <h4>Weighted Ensemble Beats Standalone BERT</h4>
+            <p>Equal-weight averaging <code>(BERT+GRU+LR)/3</code> scored <strong>0.8446</strong> (-0.0035 vs BERT), whereas validation-calibrated <code>0.70*BERT + 0.20*GRU + 0.10*LR</code> achieves <strong>85.64% Acc / 0.8505 Macro F1</strong> (#1 overall).</p>
+          </div>
+          <div class="insight-box">
+            <h4>Gated RNNs Beat Ungated SimpleRNN by 4–5 F1</h4>
+            <p>Adversarial prompts average 115–140 words (up to 354 at p99). Gated <code>GRU</code> (<strong>0.8105</strong>) and <code>LSTM</code> (<strong>0.8004</strong>) preserve long-range context where ungated <code>SimpleRNN</code> (<strong>0.7592</strong>) suffers vanishing gradients.</p>
+          </div>
+          <div class="insight-box">
+            <h4>Why TF-IDF Beats Mean-Pooled Word2Vec</h4>
+            <p>Uniformly averaging 100d Skip-gram vectors across 150-word jailbreaks dilutes 5–10 payload words inside harmless roleplay padding (<strong>0.7134 F1</strong>), whereas TF-IDF bigrams + L2 Logistic Regression reach <strong>0.7875 F1</strong> at 0.001 ms.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ABLATIONS & FIGURES -->
+    <section id="tab-ablations" class="tab-panel">
+      <div class="ablation-grid">
+        <div class="card">
+          <h3>Ablation 1: Preprocessing Strategies (Val N = 7,171)</h3>
+          <p class="muted">Logistic Regression validation benchmark justifying selective stop-word retention.</p>
+          <table class="mini-table">
+            <thead>
+              <tr><th>Strategy</th><th class="num">Val Acc</th><th class="num">Macro F1</th></tr>
+            </thead>
+            <tbody>
+              <tr class="highlight-row"><td>Raw Lowercase (stopwords kept)</td><td class="num">85.57%</td><td class="num">0.8535</td></tr>
+              <tr><td>clean_text + Stopwords Retained</td><td class="num">85.33%</td><td class="num">0.8511</td></tr>
+              <tr><td>clean_text + Punct. Stripped + No Stopwords</td><td class="num">84.56%</td><td class="num">0.8436</td></tr>
+              <tr><td>clean_text + English Stopwords Removed (ML)</td><td class="num">84.47%</td><td class="num">0.8427</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>Ablation 2: Ensemble Weighting (Test N = 1,699)</h3>
+          <p class="muted">Demonstrating why unequal soft-voting weights outperform uniform averaging.</p>
+          <table class="mini-table">
+            <thead>
+              <tr><th>Ensemble Configuration</th><th class="num">Test Acc</th><th class="num">Macro F1</th></tr>
+            </thead>
+            <tbody>
+              <tr class="highlight-row"><td>Weighted (0.70 BERT + 0.20 GRU + 0.10 LR)</td><td class="num">85.64%</td><td class="num">0.8505</td></tr>
+              <tr><td>Standalone BERT Base (fine-tuned)</td><td class="num">85.40%</td><td class="num">0.8481</td></tr>
+              <tr><td>Uniform (0.33 BERT + 0.33 GRU + 0.33 LR)</td><td class="num">85.05%</td><td class="num">0.8446</td></tr>
+              <tr class="highlight-row-green"><td>Live Web Ensemble (0.70 GRU + 0.30 LR)</td><td class="num">81.93%</td><td class="num">0.8124</td></tr>
+              <tr><td>Standalone GRU (best live single checkpoint)</td><td class="num">81.75%</td><td class="num">0.8105</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 20px;">
+        <div class="card-header">
+          <div>
+            <h2>300-DPI Experiment Figures (Generated from CSE440_Project.ipynb)</h2>
+            <p class="muted">Click any figure to inspect full resolution.</p>
+          </div>
+        </div>
+        <div class="gallery-grid" id="figureGallery"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>AegisGuard AI</strong> — CSE440: Natural Language Processing II (Section 03), Department of CSE, BRAC University
+      </div>
+      <div class="team-list">
+        Rakibur Rahman Rabby (24101417) · Taseen Mohammad Faruk (24101411) · Modhurima Deb (23301453) · Nusaibah Zunnurain Ahmed (24141049)
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true">
+    <button class="lightbox-close" id="lightboxClose" aria-label="Close">&times;</button>
+    <img id="lightboxImg" src="" alt="Expanded Figure" />
+    <div class="lightbox-cap" id="lightboxCap"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

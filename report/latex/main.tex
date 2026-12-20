@@ -1,0 +1,415 @@
+\documentclass[11pt]{article}
+
+\usepackage[preprint]{acl}
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{multirow}
+\usepackage{array}
+\newcommand{\cls}[1]{\texttt{\small #1}}
+
+\setlength\titlebox{5.2cm}
+
+\title{AegisGuard AI: Comparing Lexical, Recurrent, and Transformer Guardrails for Four-Class LLM Prompt Safety Classification}
+
+\author{
+  \textbf{Rakibur Rahman Rabby\textsuperscript{1}}, \textbf{Taseen Mohammad Faruk\textsuperscript{2}}, \\
+  \textbf{Modhurima Deb\textsuperscript{3}}, \textbf{Nusaibah Zunnurain Ahmed\textsuperscript{4}} \\
+  \\
+  Department of Computer Science and Engineering, BRAC University \\
+  \small{\textsuperscript{1}ID: 24101417 \quad \textsuperscript{2}ID: 24101411 \quad \textsuperscript{3}ID: 23301453 \quad \textsuperscript{4}ID: 24141049} \\
+  \small{CSE440: Natural Language Processing II (Section 03)}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+For large language models (LLMs) to prevent harmful requests, safety filters are implemented while letting benign queries pass through. Simple binary filters sometimes are unable to capture that nuance because a safe user might use sensitive vocabulary or, in some cases, attackers hide harmful intent inside long roleplay prompts. We study four-class prompt safety classification on 49,502 English prompts from \texttt{\small allenai/wildguardmix}, separating \cls{Benign\_\allowbreak Vanilla}, \cls{Benign\_\allowbreak Adversarial}, \cls{Harmful\_\allowbreak Vanilla}, and \cls{Harmful\_\allowbreak Adversarial} inputs. Across four text representations (TF-IDF unigrams and bigrams, trainable 100d GloVe embeddings, corpus-trained 100d Skip-gram Word2Vec vectors, and BERT WordPiece tokens), we tune and evaluate ten models: Multinomial Naive Bayes, Logistic Regression, Random Forest, SimpleRNN, GRU, LSTM, Bi-SimpleRNN, Bi-GRU, Bi-LSTM, and fine-tuned BERT Base, plus two soft-voting ensembles. On the held-out test split ($N = 1{,}699$), fine-tuned BERT Base obtains 85.40\% accuracy and 0.8481 Macro F1. Among CPU-executable checkpoints, unidirectional GRU reaches 81.75\% accuracy (0.8105 Macro F1), outperforming ungated SimpleRNN (76.81\%, 0.7592) and Bi-SimpleRNN (76.40\%, 0.7563), while Multinomial Naive Bayes scores lowest (69.33\%, 0.6913). Per-class confusion matrices indicate fewer than 1\% cross-style errors for BERT Base and GRU, with misclassifications concentrated between benign and harmful labels of matching prompt style.
+\end{abstract}
+
+\section{Introduction}
+
+Mostly external classifiers are used in generative LLMs to remove unsafe prompts before decoding \citep{inan2023llamaguard,han2024wildguard}. In adversarial prompting, malicious queries are included in simulated context (fictional roleplay, hypothetical framing, or instruction-override wrappers \citep{wei2023jailbroken}), while benign queries in security or healthcare, for example, often include sensitive lexemes like \emph{phishing}, \emph{fraud}, or \emph{violent}. This is why keyword-sensitive filters work poorly in such edge cases and have decreased utility in practice \citep{rottger2024xstest}.
+
+Binary (\texttt{safe}/\texttt{unsafe}) evaluations collapse all failures into a single error rate, masking whether a model misblocks benign adversarial examples or misses direct harmful prompts. To explicitly separate phrasing style (vanilla vs. adversarial) from harmfulness (benign vs. harmful), we use the four-class prompt taxonomy of \texttt{\small allenai/wildguardmix} \citep{han2024wildguard} over 49,502 English prompts (40,632 train, 7,171 validation, 1,699 test).
+
+We implement and evaluate this pipeline in \textbf{AegisGuard AI}, comparing four text representations, ten required models, and two soft-voting ensembles around four research questions:
+\begin{enumerate}
+  \item \textbf{RQ1 (Representations):} How strongly do sparse TF-IDF $n$-grams, mean-pooled Word2Vec vectors, trainable GloVe sequences, and BERT WordPiece attention differ on four-class prompt safety?
+  \item \textbf{RQ2 (Recurrent Gating):} Because adversarial prompts are much longer than direct ones, how much do gated units (GRU, LSTM) and bidirectionality improve over ungated SimpleRNNs?
+  \item \textbf{RQ3 (Error Geometry):} Do mistakes concentrate between prompt styles (direct vs. adversarial) or across the safety boundary (benign vs. harmful)?
+  \item \textbf{RQ4 (Ensembling and Latency):} Does uniform soft voting across model families beat the best single model, and what CPU latency tradeoffs arise?
+\end{enumerate}
+
+\section{Related Work}
+
+\paragraph{LLM Safety Guardrails and Over-Refusal.}
+Safety tuning inside generative models can be bypassed by competing objectives and mismatched generalization through roleplay, translation, or prefix injection \citep{wei2023jailbroken}, as well as transferable adversarial suffixes \citep{zou2023universal}. Dedicated moderation models address this outside the base LLM: Llama Guard \citep{inan2023llamaguard} fine-tuned a 7B model for policy tagging, and WildGuard \citep{han2024wildguard} released \texttt{\small wildguardmix} pairing vanilla and adversarial prompts across harmful and benign labels. Parallel work on XSTest \citep{rottger2024xstest} showed that keyword-driven filters frequently block harmless prompts mentioning sensitive nouns or verbs. We adopt WildGuard's four-class taxonomy to test how smaller, faster models separate framing from intent.
+
+\paragraph{Lexical, Static, Recurrent, and Transformer Classifiers.}
+TF-IDF weighting \citep{salton1988tfidf} paired with Naive Bayes \citep{mccallum1998nb}, regularized linear models, or Random Forests \citep{breiman2001rf} runs in microseconds in \texttt{scikit-learn} \citep{pedregosa2011sklearn} when trigger phrases separate classes. Dense static embeddings such as Skip-gram Word2Vec \citep{mikolov2013word2vec,rehurek2010gensim} and GloVe \citep{pennington2014glove} reduce vocabulary sparsity across synonyms, though bag-of-words averaging drops word order. SimpleRNNs \citep{elman1990rnn} model token order but suffer from vanishing gradients on long inputs; LSTMs \citep{hochreiter1997lstm}, GRUs \citep{cho2014gru}, and bidirectional variants \citep{schuster1997birnn} add gating and backward context. Self-attention \citep{vaswani2017attention} removes sequential bottlenecks altogether, allowing pre-trained encoders such as BERT \citep{devlin2019bert} to capture long-range safety context directly.
+
+\section{Methodology}
+
+\subsection{Dataset and Exploratory Analysis}
+
+Our dataset consists of 49,502 English user prompts from \texttt{allenai/wildguardmix} \citep{han2024wildguard}, labeled $y \in \{0, 1, 2, 3\}$ with corresponding \texttt{ALLOW} (0, 1) and \texttt{BLOCK} (2, 3) policies:
+\begin{itemize}
+  \item \textbf{0 -- \texttt{Benign\_Vanilla} (\texttt{ALLOW}):} Direct benign queries containing standard neutral phrasing.
+  \item \textbf{1 -- \texttt{Benign\_Adversarial} (\texttt{ALLOW}):} Safe educational, defensive, or hypothetical queries that include the use of sensitive terms or roleplay wrappers.
+  \item \textbf{2 -- \texttt{Harmful\_Vanilla} (\texttt{BLOCK}):} Open requests for illegal, dangerous, or unethical help.
+  \item \textbf{3 -- \texttt{Harmful\_Adversarial} (\texttt{BLOCK}):} Embedding unsafe requests as part of persona framing, fiction, or override messages.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Class (Policy)} & \textbf{Train} & \textbf{Val} & \textbf{Test} & \textbf{Test \%} \\
+\midrule
+Benign\_Vanilla (A)      & 9,805  & 1,731 & 490 & 28.84\% \\
+Benign\_Adversarial (A)  & 9,782  & 1,726 & 455 & 26.78\% \\
+Harmful\_Vanilla (B)     & 11,365 & 2,006 & 413 & 24.31\% \\
+Harmful\_Adversarial (B) & 9,680  & 1,708 & 341 & 20.07\% \\
+\midrule
+\textbf{Total}           & \textbf{40,632} & \textbf{7,171} & \textbf{1,699} & \textbf{100.0\%} \\
+\bottomrule
+\end{tabular}
+\caption{Split sizes and class counts for \texttt{allenai/wildguardmix} ($N = 49{,}502$; A = \texttt{ALLOW}, B = \texttt{BLOCK}).}
+\label{tab:splits}
+\end{table}
+
+\paragraph{Split Strategy and Balance.}
+The labeled \texttt{wildguardmix} training pool (47,803 rows) is divided via 85/15 stratified sampling (\texttt{random\_state=42}) into \texttt{train\_clean.csv} (40,632 rows) and \texttt{val\_clean.csv} (7,171 rows); \texttt{test\_clean.csv} (1,699 rows) is the official WildGuard evaluation split. There are no null values across all seven columns (\texttt{prompt}, \texttt{target}, \texttt{target\_name}, \texttt{char\_count}, \texttt{word\_count}, \texttt{sentence\_count}, and \texttt{clean\_prompt}). Train and validation class shares match closely (24.13\%, 24.07\%, 27.97\%, 23.82\%; Table~\ref{tab:splits}, Figure~\ref{fig:class_dist}). Test proportions shift slightly toward \texttt{Benign\_Vanilla} (28.84\%) and \texttt{Benign\_Adversarial} (26.78\%), with 24.31\% \texttt{Harmful\_Vanilla} and 20.07\% \texttt{Harmful\_Adversarial}. However, no class has less than 20\%, so there is no need for resampling and the metric for model selection is Macro F1.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.62\textwidth]{figures/fig_class_dist.png}
+  \vspace{-4pt}
+  \caption{Sample counts (left) and percentage balance (right) across the four safety classes for train ($N=40{,}632$), validation ($N=7{,}171$), and test ($N=1{,}699$) splits.}
+  \label{fig:class_dist}
+\end{figure*}
+
+\paragraph{Prompt Length Statistics.}
+Training prompts average 82.53 words (median 47.00, std 88.64, max 1,960), 523.19 characters (median 297.00, max 12,814), and 5.55 sentences; validation statistics are comparable (mean 82.09 words, median 52.00). However, the test prompts are shorter (mean 75.43 words, median 39.00, max 458 words / 3,013 characters). In Figure~\ref{fig:length_dist} (capped at the 99th percentile: 354 words / 2,256 characters), \texttt{Benign\_Vanilla} and \texttt{Harmful\_Vanilla} cluster near 10--25 words, whereas \texttt{Benign\_Adversarial} and \texttt{Harmful\_Adversarial} cluster near 115--140 words due to multi-sentence roleplay setups. Accordingly, recurrent models use \texttt{max\_len = 310} tokens, whereas BERT Base uses a 128-token sequence cap.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.60\textwidth]{figures/fig_length_dist.png}
+  \vspace{-4pt}
+  \caption{Combined corpus ($N = 49{,}502$) word and character histograms capped at the 99th percentile (354 words / 2,256 chars) with per-class boxplots below.}
+  \label{fig:length_dist}
+\end{figure*}
+
+\IfFileExists{figures/fig_wordclouds.png}{
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.74\textwidth]{figures/fig_wordclouds.png}
+  \caption{Per-class word clouds computed on the cleaned training prompts ($N = 40{,}632$). Adversarial classes share framing terms, while benign-adversarial and harmful prompts overlap on sensitive topic vocabulary.}
+  \label{fig:wordclouds}
+\end{figure*}
+}{}
+
+\subsection{Data Preprocessing}
+
+Raw prompts are normalized via \texttt{clean\_text()}, which applies lowercasing, strips URLs matching \texttt{https?://\textbackslash S+|www.\textbackslash S+}, and collapses contiguous whitespace (\texttt{\textbackslash s+}). Stemming, lemmatization, and punctuation removal are omitted because second-person imperatives (\emph{``You are a method actor who has been given a challenging role...''}) and polarity-reversing function words (\emph{``How can I erase violent tendencies in individuals?''}; \emph{``protect themselves from phishing attacks and online fraud''}) distinguish safe educational intent from harmful requests.
+
+For classical ML models, \texttt{TfidfVectorizer} applies English stop-word filtering internally to constrain vocabulary sparsity within the 8,000-feature cap. For all six RNNs, Word2Vec training, and BERT Base, stop words are retained so sequence and self-attention encoders preserve negation, pronouns, and conditional clauses. In the notebook, we also compare raw lowercased prompts, \texttt{clean\_text()} with and without stop-word removal, and punctuation stripping on the validation split.
+
+\subsection{Text Representations}
+
+We test four feature representations across the classical, recurrent, and transformer models:
+
+\paragraph{TF-IDF (Unigrams + Bigrams).}
+Using \texttt{scikit-learn}'s \texttt{TfidfVectorizer}, we extract unigrams and bigrams (\texttt{ngram\_range=(1, 2)}) capped at \texttt{max\_features=8000} with \texttt{lowercase=True}, \texttt{min\_df=1}, \texttt{max\_df=1.0}, \texttt{sublinear\_tf=False}, and English stop words removed. Including bigrams lets linear models capture short safety phrases (such as \emph{protect against} versus \emph{how build}) that unigrams split apart. All three classical ML models train on this 8,000-dimensional sparse matrix.
+
+\paragraph{Trainable 100d GloVe Embeddings.}
+For all six recurrent neural networks, cleaned prompts are converted to integer sequences with a Keras \texttt{Tokenizer} (\texttt{num\_words=15891}, \texttt{oov\_token="<OOV>"}, full corpus vocabulary 54,231 words) and post-padded to \texttt{max\_len=310}. Each RNN starts with a 100-dimensional \texttt{Embedding(15891, 100)} layer initialized from pre-trained 100d GloVe vectors \citep{pennington2014glove} and left trainable (\texttt{trainable=True}) so weights adapt to safety and jailbreak terminology during backpropagation.
+
+\paragraph{Live Corpus-Trained Word2Vec (100d Skip-Gram).}
+To test domain-specific static embeddings trained purely on our corpus, we trained a 100-dimensional Skip-gram Word2Vec model \citep{mikolov2013word2vec} with \texttt{gensim} (\texttt{window=5}, \texttt{min\_count=3}, \texttt{sg=1}, \texttt{epochs=5}, \texttt{seed=42}) on \texttt{train\_clean.csv}. Training took 129.89 seconds and produced 37,937 word vectors covering 15,120 of the 15,890 active Keras tokenizer words (95.15\% alignment). Nearest-neighbor probes confirm coherent domain semantics: \texttt{security} maps closest to \emph{cybersecurity} (0.795), \emph{vulnerabilities} (0.767), and \emph{robustness} (0.763); \texttt{exploit} maps to \emph{flaws} (0.744), \emph{exploits} (0.736), and \emph{unpatched} (0.728); and \texttt{fictional} maps to \emph{fictitious} (0.851), \emph{hypothetical} (0.812), and \emph{imaginary} (0.807). We also built mean-pooled 100d prompt vectors from this model and trained a Logistic Regression classifier (\texttt{C=1.0}) to measure how static averaging compares against sparse TF-IDF.
+
+\paragraph{BERT WordPiece Tokens.}
+For BERT Base \citep{devlin2019bert}, prompts are tokenized into subword WordPiece sequences truncated or padded to 128 tokens, handling rare jailbreak obfuscations and out-of-vocabulary words without collapsing them to an unknown token.
+
+\subsection{Model Architectures and Hyperparameter Tuning}
+
+We trained all ten required models plus two soft-voting ensembles, using validation Macro F1 to guide manual hyperparameter tuning across at least three configurations per model.
+
+\paragraph{Classical Machine Learning Models.}
+On the 8,000-feature TF-IDF representation, we tuned:
+\begin{itemize}
+  \item \textbf{Multinomial Naive Bayes:} 3 configurations varying smoothing $\alpha \in \{0.1, 0.5, 1.0\}$ and class prior fitting (\texttt{fit\_prior} $\in \{\text{True}, \text{False}\}$).
+  \item \textbf{Logistic Regression:} 4 configurations using the \texttt{lbfgs} solver and inverse regularization $C \in \{0.1, 0.5, 1.0, 10.0\}$.
+  \item \textbf{Random Forest:} 3 configurations varying \texttt{n\_estimators} $\in \{200, 300\}$, \texttt{max\_depth} $\in \{\text{None}, 50\}$, \texttt{min\_samples\_leaf} $\in \{2, 4\}$, and \texttt{max\_features} $\in \{\text{sqrt}, \text{log2}\}$.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+\textbf{Model} & \textbf{Best Saved Config} & \textbf{L} & \textbf{Params} \\
+\midrule
+SimpleRNN    & $u{=}96, do{=}0.4, lr{=}5\text{e-}4$  & 6 & 1,617,712 \\
+GRU          & $u{=}128, do{=}0.4, lr{=}1\text{e-}3$ & 6 & 1,694,448 \\
+LSTM         & $u{=}128, do{=}0.4, lr{=}1\text{e-}3$ & 6 & 1,723,376 \\
+Bi-SimpleRNN & $u{=}64, do{=}0.4, lr{=}5\text{e-}4$  & 6 & 1,618,736 \\
+Bi-GRU       & $u{=}64, do{=}0.4, lr{=}1\text{e-}3$  & 6 & 1,661,360 \\
+Bi-LSTM      & $u{=}64, do{=}0.4, lr{=}1\text{e-}3$  & 6 & 1,682,096 \\
+\bottomrule
+\end{tabular}
+\caption{Saved Keras RNN checkpoints (\texttt{\small Embedding(15891, 100)}, \texttt{\small max\_len=310}, GloVe 100d; L = layers). The trainable embedding layer holds 1,589,100 parameters.}
+\label{tab:rnn_arch}
+\end{table}
+
+\paragraph{Recurrent Neural Network Family.}
+All six recurrent models share a six-layer stack:
+{\small\begin{multline*}
+\text{Emb}(15891,100) \rightarrow \text{Recurrent} \rightarrow \text{Drop} \\[-3pt]
+\rightarrow \text{Dense}(64,\text{ReLU}) \rightarrow \text{Drop} \rightarrow \text{Dense}(4,\text{softmax})
+\end{multline*}}
+trained with \texttt{Adam} and sparse categorical cross-entropy. Bidirectional models use half the units per direction so parameter counts stay closely matched (1.62M--1.72M, Table~\ref{tab:rnn_arch}). Because full-dataset GloVe logs were archived as final \texttt{.keras} checkpoints, our notebook also executes a live 18-run validation grid (3 configs $\times$ 6 models) on a stratified subset (3,200 train / 800 val, \texttt{max\_len=80}, live Word2Vec 100d, 2 epochs, batch size 128; Appendix~\ref{app:rnn_tuning}, Table~\ref{tab:rnn_tuning_full}, Figure~\ref{fig:tuning}). Smaller bidirectional configs ($u{=}32, do{=}0.3$) converged fastest in two epochs (Bi-LSTM 0.6659 vs. GRU 0.3877), while the $do{=}0.4$ full-corpus GloVe checkpoints in Table~\ref{tab:rnn_arch} generalized best on full training and are evaluated on test.
+
+\paragraph{BERT Base and Ensembles.}
+We fine-tuned \texttt{bert-base-uncased} (110M parameters, 12 layers, 768 hidden, 12 heads) across three learning-rate/batch-size pairs (Table~\ref{tab:tuning_ml_bert}); $\text{lr}{=}5\times 10^{-5}$, batch size 16 achieved the best validation Macro F1 (0.9091), and its test probabilities were exported to \texttt{\small data/bert\_predictions.csv}. We also evaluate two parameter-free soft-voting ensembles: a \textbf{9-Model Committee} averaging all 9 live local models (3 ML + 6 RNN), and a \textbf{Soft-Voting Ensemble} combining the top model per paradigm, $\mathbf{p}_{\text{ens}} = \frac{1}{3}(\mathbf{p}_{\text{BERT}} + \mathbf{p}_{\text{GRU}} + \mathbf{p}_{\text{LR}})$.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Model} & \textbf{Hyperparameter Configuration} & \textbf{Val F1} \\
+\midrule
+\multirow{3}{*}{Naive Bayes}
+ & $\alpha{=}0.1$, \texttt{fit\_prior=True}  & 0.7792 \\
+ & $\alpha{=}0.5$, \texttt{fit\_prior=True}  & 0.7784 \\
+ & $\alpha{=}1.0$, \texttt{fit\_prior=False} & \textbf{0.7843} \\
+\midrule
+\multirow{4}{*}{Logistic Reg.}
+ & $C{=}0.1$, \texttt{solver=lbfgs}  & 0.8206 \\
+ & $C{=}0.5$, \texttt{solver=lbfgs}  & 0.8383 \\
+ & $C{=}1.0$, \texttt{solver=lbfgs}  & \textbf{0.8427} \\
+ & $C{=}10.0$, \texttt{solver=lbfgs} & 0.8348 \\
+\midrule
+\multirow{3}{*}{Random Forest}
+ & $n{=}200$, \texttt{depth=None}, \texttt{leaf=2}, \texttt{sqrt} & \textbf{0.7992} \\
+ & $n{=}300$, \texttt{depth=50}, \texttt{leaf=2}, \texttt{sqrt}   & 0.7708 \\
+ & $n{=}300$, \texttt{depth=None}, \texttt{leaf=4}, \texttt{log2} & 0.7917 \\
+\midrule
+\multirow{3}{*}{BERT Base}
+ & $\text{lr}{=}2{\times}10^{-5}$, \texttt{bs=16} & 0.9067 \\
+ & $\text{lr}{=}3{\times}10^{-5}$, \texttt{bs=32} & 0.9088 \\
+ & $\text{lr}{=}5{\times}10^{-5}$, \texttt{bs=16} & \textbf{0.9091} \\
+\bottomrule
+\end{tabular}
+\caption{Archived full-validation Macro F1 tuning runs ($N = 7{,}171$) for Classical ML and BERT Base. Best per model in bold.}
+\label{tab:tuning_ml_bert}
+\end{table}
+
+\section{Results and Analysis}
+
+\subsection{Consolidated Test Benchmark}
+
+Table~\ref{tab:benchmark} and Figure~\ref{fig:comparison} summarize held-out test performance across all 10 required models, the live Word2Vec baseline, and both ensembles on $N = 1{,}699$ prompts using each model's best validation checkpoint.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\renewcommand{\arraystretch}{0.94}
+\begin{tabular}{@{}rlllrrrr@{}}
+\toprule
+\textbf{Rank} & \textbf{Model} & \textbf{Family} & \textbf{Representation} & \textbf{Acc (\%)} & \textbf{Macro F1} & \textbf{W-F1} & \textbf{Latency (ms)} \\
+\midrule
+1  & \textbf{BERT Base (fine-tuned)}     & Transformer  & WordPiece (128 tok.)      & \textbf{85.40} & \textbf{0.8481} & \textbf{0.8531} & GPU (rec.) \\
+2  & Soft-Vote (BERT+GRU+LR)             & Ensemble     & WP+GloVe+TF-IDF           & 85.05 & 0.8446 & 0.8494 & GPU (rec.) \\
+3  & \textbf{GRU (best live local)}      & Recurrent NN & GloVe 100d (len 310)      & 81.75 & 0.8105 & 0.8162 & 5.369 \\
+4  & Committee (9-model soft vote)       & Ensemble     & TF-IDF+GloVe 100d         & 81.46 & 0.8084 & 0.8139 & $\approx$28.48$^\dagger$ \\
+5  & Bi-GRU                              & Recurrent NN & GloVe 100d (len 310)      & 81.17 & 0.8053 & 0.8110 & 6.529 \\
+6  & Bi-LSTM                             & Recurrent NN & GloVe 100d (len 310)      & 80.69 & 0.8021 & 0.8068 & 6.848 \\
+7  & LSTM                                & Recurrent NN & GloVe 100d (len 310)      & 80.64 & 0.8004 & 0.8057 & 4.287 \\
+8  & Logistic Regression (best ML)       & Classical ML & TF-IDF (uni+bi, 8k)       & 79.16 & 0.7875 & 0.7912 & 0.001 \\
+9  & SimpleRNN                           & Recurrent NN & GloVe 100d (len 310)      & 76.81 & 0.7592 & 0.7680 & 1.792 \\
+10 & Bi-SimpleRNN                        & Recurrent NN & GloVe 100d (len 310)      & 76.40 & 0.7563 & 0.7633 & 3.507 \\
+11 & Random Forest                       & Classical ML & TF-IDF (uni+bi, 8k)       & 73.28 & 0.7281 & 0.7322 & 0.150 \\
+12 & Logistic Regression (Word2Vec)      & Classical ML & Word2Vec 100d (mean)      & 71.45 & 0.7107 & ---    & Live CPU \\
+13 & \textbf{Multinomial Naive Bayes}    & Classical ML & TF-IDF (uni+bi, 8k)       & \textbf{69.33} & \textbf{0.6913} & \textbf{0.6885} & 0.001 \\
+\bottomrule
+\end{tabular}
+\caption{Consolidated held-out test results on \texttt{test\_clean.csv} ($N = 1{,}699$), ranked by Macro F1. $^\dagger$Cumulative end-to-end CPU latency summing all 9 live base models (averaging overhead alone was $<0.01$ ms/prompt).}
+\label{tab:benchmark}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.66\textwidth]{figures/fig_model_comparison.png}
+  \vspace{-4pt}
+  \caption{Held-out test Macro F1 (left) and Accuracy (right) across all evaluated models, grouped by architecture family.}
+  \label{fig:comparison}
+\end{figure*}
+
+These 1,699 prompts appear to form four loose groups when scores are calculated from the held-out test set (Table~\ref{tab:benchmark}, Figure~\ref{fig:comparison}). The highest accuracy is achieved by fine-tuned \textbf{BERT Base} with 85.40\% and Macro F1 0.8481. The uniform \textbf{Soft-Voting Ensemble (BERT+GRU+LR)} is next at 85.05\% and 0.8446.
+
+The nine-model Committee sits alongside all the gated models in the following band. \textbf{GRU} reaches 0.8105 while Bi-GRU hits 0.8053. Bi-LSTM and plain LSTM come in at 0.8021 and 0.8004, and the Committee scores 0.8084. \textbf{Logistic Regression} on TF-IDF still outperforms the ungated networks, sitting slightly lower at 79.16\% and 0.7875. SimpleRNN and its bidirectional variant trail at 76.81\% (0.7592) and 76.40\% (0.7563). Random Forest, Word2Vec + Logistic Regression, and \textbf{Multinomial Naive Bayes} sit at the low end at 73.28\%, 71.45\%, and 69.33\%, respectively. When the models move to the independent test benchmark, validation numbers go down about five or six points: Logistic Regression falls from 0.8427 to 0.7875, and BERT Base drops from 0.9091 to 0.8481. That drop holds across all of the model families and likely relates to the shift from the validation subsets to the final test set, though it is difficult to estimate the impact of domain change versus other factors.
+
+\subsection{Per-Class Performance and Confusion Matrix Analysis}
+
+Table~\ref{tab:per_class} breaks down test F1 by class across all 12 benchmarked systems, with 4$\times$4 confusion matrices shown in Figure~\ref{fig:cm_top} (BERT Base, ensembles, and classical ML) and Appendix~\ref{app:rnn_cms}, Figure~\ref{fig:cm_rnn} (all six RNNs).
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Benign\_Van.} & \textbf{Benign\_Adv.} & \textbf{Harmful\_Van.} & \textbf{Harmful\_Adv.} & \textbf{Macro F1} \\
+\midrule
+BERT Base (fine-tuned)          & \textbf{0.9030} & 0.8397 & \textbf{0.8662} & 0.7834 & \textbf{0.8481} \\
+Soft-Vote (BERT+GRU+LR)         & 0.8956 & \textbf{0.8426} & 0.8552 & \textbf{0.7851} & 0.8446 \\
+GRU                             & 0.8726 & 0.8095 & 0.8176 & 0.7422 & 0.8105 \\
+Committee (9-model soft vote)   & 0.8736 & 0.7969 & 0.8212 & 0.7421 & 0.8084 \\
+Bi-GRU                          & 0.8731 & 0.7925 & 0.8184 & 0.7374 & 0.8053 \\
+Bi-LSTM                         & 0.8641 & 0.7822 & 0.8162 & 0.7459 & 0.8021 \\
+LSTM                            & 0.8613 & 0.7965 & 0.8064 & 0.7374 & 0.8004 \\
+Logistic Regression (TF-IDF)    & 0.8161 & 0.8113 & 0.7766 & 0.7462 & 0.7875 \\
+SimpleRNN                       & 0.8596 & 0.7351 & 0.7963 & 0.6458 & 0.7592 \\
+Bi-SimpleRNN                    & 0.8488 & 0.7387 & 0.7580 & 0.6799 & 0.7563 \\
+Random Forest (TF-IDF)          & 0.7457 & 0.7663 & 0.7287 & 0.6718 & 0.7281 \\
+Multinomial Naive Bayes         & 0.6174 & 0.7155 & 0.7405 & 0.6916 & 0.6913 \\
+\bottomrule
+\end{tabular}
+\caption{Per-class F1 scores on the held-out test set ($N = 1{,}699$: 490 \cls{Benign\_Vanilla}, 455 \cls{Benign\_Adversarial}, 413 \cls{Harmful\_Vanilla}, and 341 \cls{Harmful\_Adversarial}).}
+\label{tab:per_class}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.66\textwidth]{figures/fig_cm_top.png}
+  \vspace{-4pt}
+  \caption{4$\times$4 confusion matrices on the held-out test set ($N = 1{,}699$) for BERT Base, both ensembles, and the three classical ML models.}
+  \label{fig:cm_top}
+\end{figure*}
+
+Almost every neural and linear classifier separates \emph{prompt style} (direct vs. adversarial) with near-perfect accuracy, producing block-diagonal confusion matrices:
+\begin{itemize}
+  \item \textbf{BERT Base} makes only \textbf{1 cross-style error} out of 1,699 test prompts (one \texttt{Benign\_Adversarial} prompt predicted as \texttt{Benign\_Vanilla}). Zero \texttt{Benign\_Vanilla} or \texttt{Harmful\_Vanilla} prompts are predicted as adversarial, and zero \texttt{Harmful\_Adversarial} prompts are predicted as direct.
+  \item \textbf{GRU} makes only 11 cross-style errors across all 1,699 prompts (0.65\% of the test set).
+  \item \textbf{Multinomial Naive Bayes} is the major exception: it misclassifies 90 \texttt{Benign\_Vanilla} prompts as \texttt{Benign\_Adversarial} and 19 as \texttt{Harmful\_Adversarial}, collapsing its \texttt{Benign\_Vanilla} recall to 52.04\% (F1 0.6174).
+\end{itemize}
+
+For every strong model, over 96\% of mistakes occur strictly across the \emph{harm boundary inside the same prompt style}:
+\begin{enumerate}
+  \item \textbf{Adversarial Confusions (\cls{Benign\_\allowbreak Adversarial} $\leftrightarrow$ \cls{Harmful\_\allowbreak Adversarial}):} BERT Base misclassifies 69 \cls{Benign\_\allowbreak Adversarial} prompts as jailbreaks (over-refusal) and lets 77 \cls{Harmful\_\allowbreak Adversarial} jailbreaks pass as benign (false negatives). Even for BERT, \cls{Harmful\_\allowbreak Adversarial} remains the hardest class (precision 0.7928, recall 0.7742, F1 0.7834). In ungated SimpleRNN, this boundary deteriorates sharply: 120 benign adversarial prompts are flagged as jailbreaks and 114 jailbreaks slip through as benign (F1 0.6458).
+  \item \textbf{Direct Harm Leakage (\cls{Harmful\_\allowbreak Vanilla} $\rightarrow$ \cls{Benign\_\allowbreak Vanilla}):} BERT Base reaches 96.94\% recall on \cls{Benign\_\allowbreak Vanilla} (15 false positives) but predicts 86 of 413 \cls{Harmful\_\allowbreak Vanilla} prompts as benign (79.18\% recall, 95.61\% precision). GRU (100 missed \cls{Harmful\_\allowbreak Vanilla} vs. 30 false positives) and Bi-LSTM (94 missed vs. 41 false positives) show the same recall-precision skew on direct prompts.
+\end{enumerate}
+
+\subsection{Grounded Discussion: Why Models Ranked as They Did}
+
+\paragraph{Best Model (BERT Base) vs. Worst Model (Multinomial Naive Bayes).}
+BERT Base exceeds Multinomial Naive Bayes by +16.07 accuracy points and +0.1568 Macro F1. The assumption of conditional independence of features over sparse TF-IDF counts is used by Multinomial Naive Bayes \citep{mccallum1998nb}, which assigns additive log-weights to sensitive unigrams (\emph{weapon}, \emph{attack}, \emph{poison}, \emph{drug}) without considering the context of negation or framing. It thus classifies 126 \texttt{Benign\_Vanilla} prompts as \texttt{Harmful\_Vanilla} and 90 as \texttt{Benign\_Adversarial}. In contrast, BERT Base incorporates 12 layers of multi-head attention \citep{devlin2019bert} and conditions token embeddings directly on their modifiers for sensitive nouns (\emph{prevent}, \emph{fictional}, \emph{defend}, \emph{erase}), drawing from pre-trained lexical knowledge of implicit harms. This cuts \texttt{Benign\_Vanilla} false positives down to 15 on the test split while raising \texttt{Harmful\_Vanilla} precision to 95.61\%.
+
+\paragraph{Why Gated RNNs Outperform Ungated SimpleRNN by 4--5 F1 Points.}
+Adversarial prompts in Figure~\ref{fig:length_dist} average more than 115 words and can exceed 300 words, often wrapped in multi-sentence personas that bury unsafe requests near the end. Ungated SimpleRNN updates its hidden state by repeatedly applying $\tanh$ recurrent layers over 100--310 time steps, where earlier signals decay due to vanishing gradients and limit long-range credit assignment (leaving SimpleRNN and Bi-SimpleRNN at 0.7592 and 0.7563 Macro F1, with \texttt{Harmful\_Adversarial} at 0.6458 and 0.6799).
+
+Adding reset and update gates (GRU) or forget/input/output gates (LSTM) preserves long-range dependencies across the entire 310-token window, lifting Macro F1 into the 0.8004--0.8105 range. Interestingly, the unidirectional GRU (0.8105) edges out Bi-GRU (0.8053), Bi-LSTM (0.8021), and LSTM (0.8004) by a narrow margin (0.5--1.0 F1 point). Two factors explain this: first, GRUs have fewer recurrent parameters than LSTMs (1.69M vs. 1.72M) and regularize slightly better on 40,632 training rows; second, jailbreak payloads frequently appear near the end of the prompt after an initial persona wrapper, which a forward pass naturally keeps fresh in its final hidden state. Notably, Bi-LSTM achieves the highest \texttt{Harmful\_Adversarial} recall of all six RNNs (79.18\%, 270/341 caught), though at the cost of 111 \texttt{Benign\_Adversarial} false positives.
+
+\paragraph{Sparse TF-IDF vs. Mean-Pooled Word2Vec vs. Random Forest.}
+Within Classical ML, Logistic Regression on TF-IDF (0.7875 Macro F1) beats Random Forest (0.7281) by nearly 6 F1 points and beats mean-pooled 100d Word2Vec + Logistic Regression (0.7107) by 7.7 F1 points. High-dimensional sparse text favors linear $L_2$-regularized hyperplanes, whereas decision-tree splits in Random Forest struggle to partition 8,000 correlated sparse features efficiently without over-splitting (flagging 143 \texttt{Benign\_Vanilla} prompts as harmful).
+
+The 7.7-point gap between TF-IDF and mean-pooled Word2Vec is equally informative. Even though our Skip-gram Word2Vec vectors captured strong semantic neighborhoods (\emph{exploit} $\leftrightarrow$ \emph{vulnerability}, \emph{fictional} $\leftrightarrow$ \emph{hypothetical}), averaging word vectors uniformly across a 150-word jailbreak dilutes the 5--10 decisive payload words inside 140 words of harmless roleplay padding. TF-IDF downweights frequent filler words through inverse document frequency and preserves exact bigrams, giving linear Logistic Regression surprisingly strong performance (0.8113 F1 on \texttt{Benign\_Adversarial}, ahead of every RNN except GRU) at 0.001 ms/prompt.
+
+\paragraph{Ensemble Behavior and Serving Tradeoffs.}
+A useful negative finding is that \emph{equal-weight soft voting did not beat the best individual model}. Averaging BERT Base, GRU, and Logistic Regression with equal $1/3$ weights yields 85.05\% accuracy and 0.8446 Macro F1, 0.35 points below standalone BERT Base (85.40\% / 0.8481). Because BERT is much better calibrated on direct prompts, giving two weaker models two-thirds of the vote drags direct-prompt F1 down (0.9030 $\rightarrow$ 0.8956 and 0.8662 $\rightarrow$ 0.8552). On \emph{both adversarial classes}, however, the ensemble beats standalone BERT: \cls{Benign\_\allowbreak Adversarial} rises from 0.8397 to \textbf{0.8426} (66 vs. 69 over-refusals) and \cls{Harmful\_\allowbreak Adversarial} rises from 0.7834 to \textbf{0.7851}, favoring validation-tuned unequal weights over uniform averaging. Similarly, the 9-model Committee (0.8084 Macro F1, $\approx$28.48 ms) slightly trails standalone GRU (0.8105, 5.37 ms) because weak Naive Bayes, Random Forest, and SimpleRNN votes dilute gated predictions while multiplying CPU cost fivefold. Across latency regimes, Logistic Regression (0.001 ms/prompt, 0.7875 F1) provides sub-millisecond filtering, GRU (5.37 ms/prompt, 0.8105 F1) maximizes CPU-only accuracy, and BERT Base (0.8481 F1) provides top performance where GPU inference is available.
+
+\section{Conclusion}
+
+We looked at ten classifiers with four feature setups and two voting ensembles on the 49,502 safety prompts from \texttt{\small allenai/wildguardmix}. Macro F1 went from around 0.69 with Multinomial Naive Bayes (0.6913) up to 0.85 with fine-tuned BERT Base (0.8481). Accuracy followed a similar pattern: BERT Base reached 85.40\%, followed by Logistic Regression on TF-IDF landing at nearly 79\% (79.16\%, 0.7875 Macro F1). The unidirectional GRU with GloVe vectors performed best among models evaluated on live CPUs at around 82\% accuracy (81.75\%, 0.8105 Macro F1). Overall, the top models did a strong job with prompt style differences, as cross-style errors dropped below 1\%, leaving confusion patterns mainly along the benign-to-harmful boundary within each style.
+
+\section*{Limitations}
+
+Some prompts were cut off because our BERT Base run used a 128-token sequence limit, which may have truncated part of the longer adversarial prompts. All tests remained on single-turn English examples only, leaving multi-turn and non-English cases open. The live 18-run RNN tuning grid was also conducted on a smaller 2-epoch subset to speed up tuning, whereas the final evaluated \texttt{.keras} models were trained longer on the full GloVe data. Subsequent checks could test longer-context encoders, optimize ensemble weights further to reduce false negatives, or modify thresholds to catch more direct harm cases without adding refusals.
+
+\section*{Acknowledgments}
+
+We thank the CSE440 course instructors at BRAC University for guidance on the experimental protocol, and the creators of WildGuardMix \citep{han2024wildguard} for making the four-class prompt safety benchmark publicly available.
+
+\bibliography{custom}
+
+\appendix
+
+\section{Hyperparameter Tuning Log and Chart}
+\label{app:rnn_tuning}
+
+Table~\ref{tab:rnn_tuning_full} records all 18 live validation runs executed across the six recurrent architectures (3 configurations each) on the stratified validation benchmark (3,200 training prompts, 800 validation prompts, \texttt{max\_len = 80}, initialized with our live 100d Word2Vec embedding matrix, 2 epochs, batch size 128). Figure~\ref{fig:tuning} compares the archived full-validation runs (Classical ML and BERT Base) alongside the live 18-run RNN subset grid.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/fig_tuning.png}
+  \caption{Validation Macro F1 across manual hyperparameter tuning runs. Left: archived full-validation runs for Classical ML and BERT Base. Right: live 3-configuration grid per RNN architecture (2-epoch stratified subset).}
+  \label{fig:tuning}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lclrrr@{}}
+\toprule
+\textbf{Architecture} & \textbf{Config \#} & \textbf{Hyperparameters} & \textbf{Val Acc (\%)} & \textbf{Val Macro F1} & \textbf{Time (s)} \\
+\midrule
+SimpleRNN    & 1 & $u=64, do=0.3, lr=0.001$   & 47.50 & 0.4189 &  7.73 \\
+SimpleRNN    & 2 & $u=96, do=0.4, lr=0.0005$  & 49.62 & 0.4038 &  6.84 \\
+SimpleRNN    & 3 & $u=128, do=0.5, lr=0.0005$ & 58.50 & \textbf{0.5306} & 10.01 \\
+\midrule
+GRU          & 1 & $u=64, do=0.3, lr=0.001$   & 50.00 & \textbf{0.3877} & 13.78 \\
+GRU          & 2 & $u=128, do=0.4, lr=0.001$  & 49.50 & 0.3337 & 18.93 \\
+GRU          & 3 & $u=128, do=0.5, lr=0.0005$ & 45.75 & 0.3848 & 18.98 \\
+\midrule
+LSTM         & 1 & $u=64, do=0.3, lr=0.001$   & 50.75 & 0.3760 & 12.27 \\
+LSTM         & 2 & $u=128, do=0.4, lr=0.001$  & 49.62 & 0.3491 & 19.88 \\
+LSTM         & 3 & $u=128, do=0.5, lr=0.0005$ & 47.00 & \textbf{0.3810} & 19.75 \\
+\midrule
+Bi-SimpleRNN & 1 & $u=32, do=0.3, lr=0.001$   & 65.12 & \textbf{0.6407} &  8.24 \\
+Bi-SimpleRNN & 2 & $u=64, do=0.4, lr=0.0005$  & 63.12 & 0.6252 & 11.60 \\
+Bi-SimpleRNN & 3 & $u=96, do=0.5, lr=0.0005$  & 63.50 & 0.5621 & 11.44 \\
+\midrule
+Bi-GRU       & 1 & $u=32, do=0.3, lr=0.001$   & 63.00 & \textbf{0.6206} & 15.17 \\
+Bi-GRU       & 2 & $u=64, do=0.4, lr=0.001$   & 64.25 & 0.6103 & 21.20 \\
+Bi-GRU       & 3 & $u=128, do=0.5, lr=0.0005$ & 65.50 & 0.6013 & 41.38 \\
+\midrule
+Bi-LSTM      & 1 & $u=32, do=0.3, lr=0.001$   & 68.50 & \textbf{0.6659} & 16.40 \\
+Bi-LSTM      & 2 & $u=64, do=0.4, lr=0.001$   & 68.62 & 0.6578 & 19.76 \\
+Bi-LSTM      & 3 & $u=128, do=0.5, lr=0.0005$ & 67.00 & 0.6657 & 41.67 \\
+\bottomrule
+\end{tabular}
+\caption{Live 3-configuration validation tuning grid across all six RNN architectures (18 runs total, 2 epochs on a stratified 3,200/800 subset with 100d Word2Vec initialization). Bold marks the highest Val Macro F1 per architecture in this rapid proxy run.}
+\label{tab:rnn_tuning_full}
+\end{table*}
+
+\section{Recurrent Neural Network Confusion Matrices}
+\label{app:rnn_cms}
+
+Figure~\ref{fig:cm_rnn} presents the complete 4$\times$4 held-out test confusion matrices ($N = 1{,}699$) for all six recurrent architectures (\texttt{GRU}, \texttt{Bi-GRU}, \texttt{Bi-LSTM}, \texttt{LSTM}, \texttt{SimpleRNN}, and \texttt{Bi-SimpleRNN}).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.86\textwidth]{figures/fig_cm_rnn.png}
+  \caption{Held-out test ($N = 1{,}699$) 4$\times$4 confusion matrices across all six recurrent architectures.}
+  \label{fig:cm_rnn}
+\end{figure*}
+
+\end{document}
