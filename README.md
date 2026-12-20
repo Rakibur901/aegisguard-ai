@@ -1,7 +1,8 @@
 # AegisGuard AI — Four-Class LLM Prompt Safety Classification
 
 > **BRAC University — CSE440: Natural Language Processing II (Section 03)**  
-> Comparing Lexical, Static Embedding, Recurrent, Transformer, and Soft-Voting Ensemble Guardrails on `allenai/wildguardmix` (`N = 49,502`).
+> Comparing Lexical, Static Embedding, Recurrent, Transformer, and Soft-Voting Ensemble Guardrails on `allenai/wildguardmix` (`N = 49,502`).  
+> **Live Interactive Demo (Vercel):** https://aegisguard-ai.vercel.app/
 
 ---
 
