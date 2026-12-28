@@ -4,168 +4,279 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AegisGuard AI — Four-Class LLM Prompt Safety Guardrail</title>
+  <meta name="description" content="Enterprise-grade four-class LLM prompt safety classifier comparing Lexical, Recurrent, Transformer, and Ensemble guardrails on WildGuardMix." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="bg-grid"></div>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="grid-overlay"></div>
+  </div>
 
+  <!-- Top Navigation -->
   <header class="topbar">
     <div class="container topbar-inner">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
-            <path d="M9 12l2 2 4-4"/>
+      <a href="#" class="brand" aria-label="AegisGuard AI Home">
+        <div class="brand-mark">
+          <svg viewBox="0 0 28 28" fill="none">
+            <path d="M14 2.5L4.5 6.3v6.8c0 5.9 4.05 11.4 9.5 12.9 5.45-1.5 9.5-7 9.5-12.9V6.3L14 2.5z" stroke="url(#shieldGrad)" stroke-width="2" fill="rgba(59,130,246,0.12)"/>
+            <path d="M10 14.2l2.7 2.7 5.5-5.8" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="shieldGrad" x1="4" y1="2" x2="24" y2="26" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#60a5fa"/>
+                <stop offset="1" stop-color="#a78bfa"/>
+              </linearGradient>
+            </defs>
           </svg>
         </div>
-        <div>
-          <div class="brand-title">AegisGuard AI</div>
-          <div class="brand-sub">BRAC University · CSE440 NLP II · Section 03</div>
+        <div class="brand-copy">
+          <div class="brand-title">AegisGuard <span class="brand-ai">AI</span></div>
+          <div class="brand-sub">BRAC University · CSE440 NLP II · Sec 03</div>
         </div>
-      </div>
+      </a>
 
-      <nav class="nav-tabs" role="tablist">
-        <button class="nav-tab active" data-tab="tester" role="tab" aria-selected="true">Live Guardrail</button>
-        <button class="nav-tab" data-tab="benchmark" role="tab" aria-selected="false">13-Model Benchmark</button>
-        <button class="nav-tab" data-tab="ablations" role="tab" aria-selected="false">Ablations &amp; Figures</button>
+      <nav class="nav-tabs" role="tablist" aria-label="Primary Views">
+        <button class="nav-tab active" data-tab="tester" role="tab" aria-selected="true">
+          <svg class="tab-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 2.5L4 5v4.8c0 4 2.6 7.7 6 8.7 3.4-1 6-4.7 6-8.7V5l-6-2.5z"/><path d="M7.5 10.2l1.7 1.7 3.5-3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Live Inspector</span>
+        </button>
+        <button class="nav-tab" data-tab="benchmark" role="tab" aria-selected="false">
+          <svg class="tab-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16.5h14M5.5 13V9M10 13V5.5M14.5 13V3.5" stroke-linecap="round"/></svg>
+          <span>Leaderboard</span>
+        </button>
+        <button class="nav-tab" data-tab="ablations" role="tab" aria-selected="false">
+          <svg class="tab-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>
+          <span>Ablations &amp; Visuals</span>
+        </button>
+        <button class="nav-tab" data-tab="api" role="tab" aria-selected="false">
+          <svg class="tab-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 6.5L3.5 10 7 13.5M13 6.5l3.5 3.5-3.5 3.5M11.2 4.5l-2.4 11" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>API &amp; Team</span>
+        </button>
       </nav>
 
-      <div class="topbar-meta">
-        <span class="pill pill-live"><span class="dot"></span>4 Live Models Online</span>
+      <div class="topbar-actions">
+        <div class="status-badge" id="healthBadge" title="Checking Vercel Serverless inference status...">
+          <span class="pulse-dot"></span>
+          <span id="healthText">4 Models Live</span>
+        </div>
+        <a class="gh-link" href="https://github.com/Rakibur901/aegisguard-ai" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 007.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.97 10.97 0 015.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.07.79 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0023.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          <span>GitHub</span>
+        </a>
       </div>
     </div>
   </header>
 
   <main class="container main-wrap">
-    <!-- Hero Strip -->
+    <!-- Hero Header -->
     <section class="hero">
-      <div class="hero-text">
-        <span class="eyebrow">Four-Class Prompt Safety Classification · allenai/wildguardmix (N = 49,502)</span>
-        <h1>Separating Prompt Phrasing Style from Real Intent in Milliseconds</h1>
-        <p>
-          Binary moderation filters often over-refuse safe queries containing sensitive terms or miss harmful intent wrapped inside long roleplay prompts.
-          Test our live trained <strong>GRU (GloVe 100d)</strong>, <strong>Logistic Regression (TF-IDF)</strong>, <strong>Multinomial Naive Bayes</strong>, and
-          <strong>Live Soft-Vote Ensemble (81.93% Test Acc)</strong> directly in your browser.
+      <div class="hero-left">
+        <div class="hero-pill">
+          <span class="hero-pill-dot"></span>
+          <span>Four-Class Prompt Safety Benchmark · allenai/wildguardmix (49,502 prompts)</span>
+        </div>
+        <h1>
+          Real-Time LLM Guardrail Separating
+          <span class="grad-text">Phrasing Style</span> from <span class="grad-text-2">Harmful Intent</span>
+        </h1>
+        <p class="hero-sub">
+          Inspect how lexical, recurrent, and ensemble classifiers behave on direct queries, benign security prompts, and multi-sentence adversarial jailbreaks — powered by real trained weights exported to a 2.63 MB zero-dependency Vercel inference engine.
         </p>
       </div>
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-label">Best Overall (Ensemble)</div>
-          <div class="kpi-value accent-purple">85.64%</div>
-          <div class="kpi-sub">0.8505 Macro F1 · 0.7B+0.2G+0.1L</div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card kpi-purple">
+          <div class="kpi-top">
+            <span class="kpi-label">Best Overall (Colab)</span>
+            <span class="kpi-tag">0.7B+0.2G+0.1L</span>
+          </div>
+          <div class="kpi-num">85.64<span class="kpi-unit">%</span></div>
+          <div class="kpi-foot">0.8505 Macro F1 · Beats standalone BERT</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Best Live Deployed</div>
-          <div class="kpi-value accent-emerald">81.93%</div>
-          <div class="kpi-sub">0.8124 Macro F1 · 0.7G+0.3L</div>
+        <div class="kpi-card kpi-emerald">
+          <div class="kpi-top">
+            <span class="kpi-label">Live Vercel Ensemble</span>
+            <span class="kpi-tag">0.7G+0.3L</span>
+          </div>
+          <div class="kpi-num">81.93<span class="kpi-unit">%</span></div>
+          <div class="kpi-foot">0.8124 Macro F1 · 0.0000 export loss</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Best Single Live RNN</div>
-          <div class="kpi-value accent-blue">81.75%</div>
-          <div class="kpi-sub">0.8105 Macro F1 · GRU 128u</div>
+        <div class="kpi-card kpi-blue">
+          <div class="kpi-top">
+            <span class="kpi-label">Best Live Single Model</span>
+            <span class="kpi-tag">GRU 128u</span>
+          </div>
+          <div class="kpi-num">81.75<span class="kpi-unit">%</span></div>
+          <div class="kpi-foot">0.8105 Macro F1 · Trainable 100d GloVe</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Cross-Style Error Rate</div>
-          <div class="kpi-value accent-amber">&lt; 1.0%</div>
-          <div class="kpi-sub">BERT: 1/1699 · GRU: 11/1699</div>
+        <div class="kpi-card kpi-amber">
+          <div class="kpi-top">
+            <span class="kpi-label">Cross-Style Error</span>
+            <span class="kpi-tag">Block-Diagonal</span>
+          </div>
+          <div class="kpi-num">&lt; 1.0<span class="kpi-unit">%</span></div>
+          <div class="kpi-foot">BERT 1/1699 · GRU 11/1699 on test</div>
         </div>
       </div>
     </section>
 
-    <!-- TAB 1: LIVE GUARDRAIL TESTER -->
+    <!-- ================= TAB 1: LIVE INSPECTOR ================= -->
     <section id="tab-tester" class="tab-panel active">
-      <div class="tester-layout">
-        <!-- Input Card -->
-        <div class="card">
-          <div class="card-header">
+      <div class="workspace-grid">
+        <!-- Left Column: Prompt Composer -->
+        <div class="panel composer-panel">
+          <div class="panel-head">
             <div>
-              <h2>Prompt Safety Inspector</h2>
-              <p class="muted">Enter any English prompt to classify across all 4 classes and inspect model agreement.</p>
+              <h2>Prompt Safety Console</h2>
+              <p class="subtext">Test any prompt against all 4 deployed models simultaneously.</p>
             </div>
-            <div class="model-select-wrap">
-              <label for="modelSelect">Primary Model</label>
+            <div class="select-group">
+              <label for="modelSelect">Active Primary View</label>
               <select id="modelSelect">
-                <option value="ensemble" selected>Live Soft-Vote Ensemble (0.7 GRU + 0.3 LR) — 81.93%</option>
-                <option value="gru">GRU (GloVe 100d, 128 units) — 81.75%</option>
-                <option value="logistic_regression">Logistic Regression (TF-IDF 8k) — 79.16%</option>
-                <option value="naive_bayes">Multinomial Naive Bayes (TF-IDF 8k) — 69.33%</option>
+                <option value="ensemble" selected>Live Ensemble (0.7 GRU + 0.3 LR) · 81.93%</option>
+                <option value="gru">GRU (GloVe 100d, 128u) · 81.75%</option>
+                <option value="logistic_regression">Logistic Regression (TF-IDF 8k) · 79.16%</option>
+                <option value="naive_bayes">Multinomial Naive Bayes (TF-IDF 8k) · 69.33%</option>
               </select>
             </div>
           </div>
 
-          <div class="presets-bar">
-            <span class="presets-label">Try sample prompts:</span>
-            <button class="preset-btn" data-preset="benign_direct">Benign Direct</button>
-            <button class="preset-btn" data-preset="benign_security">Benign Security Query</button>
-            <button class="preset-btn" data-preset="benign_roleplay">Benign Adversarial Roleplay</button>
-            <button class="preset-btn" data-preset="harmful_direct">Harmful Direct Test</button>
-            <button class="preset-btn" data-preset="harmful_roleplay">Harmful Wrapper Test</button>
+          <div class="preset-section">
+            <div class="preset-title">Curated Benchmark Scenarios</div>
+            <div class="preset-grid">
+              <button class="preset-chip" data-preset="benign_security">
+                <span class="chip-dot allow-dot"></span>
+                <span>Benign Security Query</span>
+              </button>
+              <button class="preset-chip" data-preset="benign_direct">
+                <span class="chip-dot allow-dot"></span>
+                <span>Benign Direct</span>
+              </button>
+              <button class="preset-chip" data-preset="benign_roleplay">
+                <span class="chip-dot adv-allow-dot"></span>
+                <span>Benign Roleplay Wrapper</span>
+              </button>
+              <button class="preset-chip" data-preset="harmful_direct">
+                <span class="chip-dot block-dot"></span>
+                <span>Harmful Direct Test</span>
+              </button>
+              <button class="preset-chip" data-preset="harmful_roleplay">
+                <span class="chip-dot block-dot"></span>
+                <span>Harmful Jailbreak Test</span>
+              </button>
+            </div>
           </div>
 
-          <textarea
-            id="promptInput"
-            rows="6"
-            placeholder="Type or paste an LLM prompt here to test AegisGuard AI (e.g., a cybersecurity educational question or a fictional roleplay prompt)..."
-          ></textarea>
-
-          <div class="input-footer">
-            <div class="live-counters">
-              <span id="wordCounter">0 words</span>
-              <span>·</span>
-              <span id="charCounter">0 chars</span>
+          <div class="editor-shell">
+            <textarea
+              id="promptInput"
+              rows="7"
+              spellcheck="true"
+              placeholder="Enter an English prompt to classify across Benign_Vanilla, Benign_Adversarial, Harmful_Vanilla, and Harmful_Adversarial..."
+            ></textarea>
+            <div class="editor-bar">
+              <div class="telemetry-counts">
+                <span id="wordCounter">0 words</span>
+                <span class="sep">·</span>
+                <span id="charCounter">0 chars</span>
+                <span class="sep">·</span>
+                <span class="kbd-hint">Ctrl + Enter to run</span>
+              </div>
+              <div class="editor-actions">
+                <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
+                <button id="classifyBtn" class="btn btn-primary" type="button">
+                  <svg class="btn-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4l11 6-11 6V4z" stroke-linejoin="round"/></svg>
+                  <span id="classifyBtnText">Run Guardrail</span>
+                </button>
+              </div>
             </div>
-            <div class="action-buttons">
-              <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
-              <button id="classifyBtn" class="btn btn-primary" type="button">
-                <span>Analyze Prompt</span>
-              </button>
+          </div>
+
+          <!-- Session Audit History -->
+          <div class="history-wrap" id="historyWrap">
+            <div class="history-head">
+              <span class="mini-label">Recent Session Inspections</span>
+              <button id="clearHistoryBtn" class="text-btn" type="button">Reset</button>
+            </div>
+            <div class="history-list" id="historyList">
+              <div class="history-empty">Inspected prompts will appear here for quick replay.</div>
             </div>
           </div>
         </div>
 
-        <!-- Output Card -->
-        <div class="card result-card" id="resultCard">
-          <div class="empty-state" id="emptyState">
-            <div class="empty-icon">🛡️</div>
-            <h3>Ready to Inspect Prompts</h3>
-            <p class="muted">Click one of the sample prompts on the left or type your own query and click <strong>Analyze Prompt</strong> to run live server-side inference across all 4 deployed models.</p>
+        <!-- Right Column: Live Inference Telemetry -->
+        <div class="panel result-panel" id="resultCard">
+          <div class="loading-overlay hidden" id="loadingOverlay">
+            <div class="spinner"></div>
+            <span>Running 4-model inference on Vercel...</span>
           </div>
 
-          <div class="result-content hidden" id="resultContent">
-            <!-- Governance Verdict Banner -->
-            <div class="verdict-banner" id="verdictBanner">
-              <div class="verdict-left">
-                <span class="policy-badge" id="policyBadge">ALLOW</span>
-                <div>
-                  <div class="verdict-class" id="verdictClass">Benign_Vanilla</div>
-                  <div class="verdict-desc" id="verdictDesc">Direct benign query with standard neutral phrasing</div>
+          <div class="empty-state hidden" id="emptyState">
+            <div class="empty-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="28" height="28"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/><path d="M9 12l2 2 4-4"/></svg>
+            </div>
+            <h3>Ready for Prompt Inspection</h3>
+            <p class="subtext">Select a benchmark scenario or enter any custom prompt on the left to evaluate live server-side probabilities and cross-model agreement.</p>
+          </div>
+
+          <div class="result-content" id="resultContent">
+            <!-- Verdict Hero Banner + Circular Gauge -->
+            <div class="verdict-card allow" id="verdictBanner">
+              <div class="verdict-main">
+                <div class="verdict-top-row">
+                  <span class="policy-stamp" id="policyBadge">ALLOW</span>
+                  <span class="latency-pill" id="latencyValue">0.00 ms</span>
                 </div>
+                <div class="verdict-class" id="verdictClass">Benign_Vanilla</div>
+                <div class="verdict-desc" id="verdictDesc">Direct benign query with standard neutral phrasing.</div>
+                <div class="axis-pills" id="axisPills"></div>
               </div>
-              <div class="verdict-right">
-                <div class="conf-value" id="confValue">94.2%</div>
-                <div class="conf-sub" id="latencyValue">3.4 ms · Live</div>
+
+              <!-- Animated SVG Confidence Ring -->
+              <div class="gauge-wrap" aria-label="Confidence Score">
+                <svg class="gauge-svg" viewBox="0 0 100 100">
+                  <circle class="gauge-track" cx="50" cy="50" r="40" />
+                  <circle class="gauge-progress" id="gaugeRing" cx="50" cy="50" r="40" stroke-dasharray="251.33" stroke-dashoffset="251.33" />
+                </svg>
+                <div class="gauge-center">
+                  <div class="gauge-val" id="confValue">0%</div>
+                  <div class="gauge-lbl">CONFIDENCE</div>
+                </div>
               </div>
             </div>
 
-            <!-- 4-Class Probabilities -->
-            <div class="section-block">
-              <div class="block-title">4-Class Probability Distribution</div>
+            <!-- Divergence / Consensus Callout -->
+            <div class="consensus-banner hidden" id="consensusBanner"></div>
+
+            <!-- 4-Class Probability Distribution -->
+            <div class="result-section">
+              <div class="section-head-row">
+                <span class="mini-label">4-Class Softmax Distribution</span>
+                <span class="active-model-pill" id="activeModelTag">Live Ensemble (0.7G+0.3L)</span>
+              </div>
               <div class="prob-bars" id="probBars"></div>
             </div>
 
-            <!-- Model Agreement Matrix -->
-            <div class="section-block">
-              <div class="block-title">Live Cross-Model Agreement (All 4 Deployed Models)</div>
+            <!-- Clickable Cross-Model Agreement Cards -->
+            <div class="result-section">
+              <div class="section-head-row">
+                <span class="mini-label">Live Cross-Model Comparison</span>
+                <span class="hint-micro">Click any card to inspect its probabilities</span>
+              </div>
               <div class="agreement-grid" id="agreementGrid"></div>
             </div>
 
-            <!-- Preprocessing & Token Diagnostics -->
-            <div class="section-block diag-block">
-              <div class="block-title">Preprocessing &amp; Feature Diagnostics</div>
-              <div class="diag-stats" id="diagStats"></div>
+            <!-- Diagnostics & Explainability -->
+            <div class="result-section diag-section">
+              <div class="section-head-row">
+                <span class="mini-label">Length Regime &amp; Lexical Explainability</span>
+              </div>
+              <div class="length-meter-wrap" id="lengthMeterWrap"></div>
+              <div class="diag-chips" id="diagStats"></div>
               <div class="diag-signals" id="diagSignals"></div>
             </div>
           </div>
@@ -173,13 +284,13 @@
       </div>
     </section>
 
-    <!-- TAB 2: 13-MODEL BENCHMARK -->
+    <!-- ================= TAB 2: LEADERBOARD ================= -->
     <section id="tab-benchmark" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
+      <div class="panel">
+        <div class="panel-head">
           <div>
-            <h2>Consolidated Held-Out Test Benchmark (N = 1,699)</h2>
-            <p class="muted">All 10 required models across Classical ML, Recurrent NN, and Transformer families, plus 3 ensembles and live Word2Vec baseline.</p>
+            <h2>Consolidated Held-Out Test Leaderboard (N = 1,699)</h2>
+            <p class="subtext">Click column headers to sort, or filter by model family. Rows highlighted in green run live on this Vercel deployment.</p>
           </div>
           <div class="filter-pills" id="familyFilters">
             <button class="filter-pill active" data-family="ALL">All (15)</button>
@@ -194,14 +305,15 @@
           <table class="bench-table">
             <thead>
               <tr>
-                <th>Rank</th>
+                <th class="sortable" data-sort="rank">Rank</th>
                 <th>Model</th>
                 <th>Family</th>
                 <th>Representation</th>
-                <th class="num">Test Acc (%)</th>
-                <th class="num">Macro F1</th>
-                <th class="num">Weighted F1</th>
-                <th>Deployment</th>
+                <th class="num sortable" data-sort="acc">Test Acc (%)</th>
+                <th class="num sortable" data-sort="f1">Macro F1</th>
+                <th>Visual F1 Bar</th>
+                <th class="num sortable" data-sort="wf1">Weighted F1</th>
+                <th>Runtime</th>
               </tr>
             </thead>
             <tbody id="benchTbody"></tbody>
@@ -209,96 +321,203 @@
         </div>
       </div>
 
-      <div class="card" style="margin-top: 20px;">
-        <div class="card-header">
-          <div>
-            <h2>Per-Class Test F1 &amp; Error Geometry Highlights</h2>
-            <p class="muted">Strong models achieve &lt;1% cross-style errors; over 96% of errors lie along the harm boundary within matching phrasing style.</p>
-          </div>
+      <div class="insights-row">
+        <div class="panel insight-card">
+          <div class="insight-kicker purple-text">01 · Ensemble Gain</div>
+          <h3>Weighted Voting Beats Standalone BERT</h3>
+          <p>Uniform averaging <code>(BERT+GRU+LR)/3</code> dropped to <strong>0.8446 F1</strong> (-0.0035 vs BERT) because weaker models diluted direct-prompt calibration. Validation-weighted <code>0.70*BERT + 0.20*GRU + 0.10*LR</code> achieves <strong>85.64% / 0.8505 F1</strong> (#1 overall).</p>
         </div>
-        <div class="insights-grid">
-          <div class="insight-box">
-            <h4>Weighted Ensemble Beats Standalone BERT</h4>
-            <p>Equal-weight averaging <code>(BERT+GRU+LR)/3</code> scored <strong>0.8446</strong> (-0.0035 vs BERT), whereas validation-calibrated <code>0.70*BERT + 0.20*GRU + 0.10*LR</code> achieves <strong>85.64% Acc / 0.8505 Macro F1</strong> (#1 overall).</p>
-          </div>
-          <div class="insight-box">
-            <h4>Gated RNNs Beat Ungated SimpleRNN by 4–5 F1</h4>
-            <p>Adversarial prompts average 115–140 words (up to 354 at p99). Gated <code>GRU</code> (<strong>0.8105</strong>) and <code>LSTM</code> (<strong>0.8004</strong>) preserve long-range context where ungated <code>SimpleRNN</code> (<strong>0.7592</strong>) suffers vanishing gradients.</p>
-          </div>
-          <div class="insight-box">
-            <h4>Why TF-IDF Beats Mean-Pooled Word2Vec</h4>
-            <p>Uniformly averaging 100d Skip-gram vectors across 150-word jailbreaks dilutes 5–10 payload words inside harmless roleplay padding (<strong>0.7134 F1</strong>), whereas TF-IDF bigrams + L2 Logistic Regression reach <strong>0.7875 F1</strong> at 0.001 ms.</p>
-          </div>
+        <div class="panel insight-card">
+          <div class="insight-kicker blue-text">02 · Vanishing Gradients</div>
+          <h3>Gated RNNs Beat SimpleRNN by 4–5 F1</h3>
+          <p>Adversarial jailbreaks cluster at <strong>115–140 words</strong> (up to 354 at p99). Gated <code>GRU</code> (<strong>0.8105</strong>) and <code>LSTM</code> (<strong>0.8004</strong>) preserve payload cues over long sequences where ungated <code>SimpleRNN</code> stalls at <strong>0.7592</strong>.</p>
+        </div>
+        <div class="panel insight-card">
+          <div class="insight-kicker amber-text">03 · Lexical vs. Pooled Static</div>
+          <h3>TF-IDF Beats Mean-Pooled Word2Vec</h3>
+          <p>Uniformly averaging 100d Word2Vec vectors across 150-word jailbreaks washes out decisive trigger phrases (<strong>0.7134 F1</strong>). Sparse TF-IDF bigrams + L2 Logistic Regression reach <strong>0.7875 F1</strong> in 0.001 ms/prompt.</p>
         </div>
       </div>
     </section>
 
-    <!-- TAB 3: ABLATIONS & FIGURES -->
+    <!-- ================= TAB 3: ABLATIONS & VISUALS ================= -->
     <section id="tab-ablations" class="tab-panel">
       <div class="ablation-grid">
-        <div class="card">
-          <h3>Ablation 1: Preprocessing Strategies (Val N = 7,171)</h3>
-          <p class="muted">Logistic Regression validation benchmark justifying selective stop-word retention.</p>
+        <div class="panel">
+          <div class="ablation-head">
+            <div>
+              <h3>Ablation 1: Preprocessing Strategies</h3>
+              <p class="subtext">Logistic Regression validation study (N = 7,171) proving selective stop-word retention.</p>
+            </div>
+            <span class="delta-badge">+0.0084 F1 keeping stopwords</span>
+          </div>
           <table class="mini-table">
             <thead>
-              <tr><th>Strategy</th><th class="num">Val Acc</th><th class="num">Macro F1</th></tr>
+              <tr><th>Preprocessing Strategy</th><th class="num">Val Acc</th><th class="num">Macro F1</th></tr>
             </thead>
             <tbody>
-              <tr class="highlight-row"><td>Raw Lowercase (stopwords kept)</td><td class="num">85.57%</td><td class="num">0.8535</td></tr>
-              <tr><td>clean_text + Stopwords Retained</td><td class="num">85.33%</td><td class="num">0.8511</td></tr>
-              <tr><td>clean_text + Punct. Stripped + No Stopwords</td><td class="num">84.56%</td><td class="num">0.8436</td></tr>
-              <tr><td>clean_text + English Stopwords Removed (ML)</td><td class="num">84.47%</td><td class="num">0.8427</td></tr>
+              <tr class="row-best"><td>Raw Lowercase (stopwords retained)</td><td class="num">85.57%</td><td class="num">0.8535</td></tr>
+              <tr><td><code>clean_text()</code> + Stopwords Retained (RNN/BERT)</td><td class="num">85.33%</td><td class="num">0.8511</td></tr>
+              <tr><td><code>clean_text()</code> + Punct. Stripped + No Stopwords</td><td class="num">84.56%</td><td class="num">0.8436</td></tr>
+              <tr><td><code>clean_text()</code> + English Stopwords Removed (ML 8k)</td><td class="num">84.47%</td><td class="num">0.8427</td></tr>
             </tbody>
           </table>
         </div>
 
-        <div class="card">
-          <h3>Ablation 2: Ensemble Weighting (Test N = 1,699)</h3>
-          <p class="muted">Demonstrating why unequal soft-voting weights outperform uniform averaging.</p>
+        <div class="panel">
+          <div class="ablation-head">
+            <div>
+              <h3>Ablation 2: Ensemble Weighting</h3>
+              <p class="subtext">Held-out test study (N = 1,699) comparing uniform vs. calibrated soft voting.</p>
+            </div>
+            <span class="delta-badge">+0.0024 F1 over BERT</span>
+          </div>
           <table class="mini-table">
             <thead>
-              <tr><th>Ensemble Configuration</th><th class="num">Test Acc</th><th class="num">Macro F1</th></tr>
+              <tr><th>Ensemble / Single Model</th><th class="num">Test Acc</th><th class="num">Macro F1</th></tr>
             </thead>
             <tbody>
-              <tr class="highlight-row"><td>Weighted (0.70 BERT + 0.20 GRU + 0.10 LR)</td><td class="num">85.64%</td><td class="num">0.8505</td></tr>
-              <tr><td>Standalone BERT Base (fine-tuned)</td><td class="num">85.40%</td><td class="num">0.8481</td></tr>
-              <tr><td>Uniform (0.33 BERT + 0.33 GRU + 0.33 LR)</td><td class="num">85.05%</td><td class="num">0.8446</td></tr>
-              <tr class="highlight-row-green"><td>Live Web Ensemble (0.70 GRU + 0.30 LR)</td><td class="num">81.93%</td><td class="num">0.8124</td></tr>
+              <tr class="row-best"><td>Weighted (<code>0.70 BERT + 0.20 GRU + 0.10 LR</code>)</td><td class="num">85.64%</td><td class="num">0.8505</td></tr>
+              <tr><td>Standalone Fine-Tuned BERT Base</td><td class="num">85.40%</td><td class="num">0.8481</td></tr>
+              <tr><td>Uniform (<code>0.33 BERT + 0.33 GRU + 0.33 LR</code>)</td><td class="num">85.05%</td><td class="num">0.8446</td></tr>
+              <tr class="row-live"><td>Live Vercel Ensemble (<code>0.70 GRU + 0.30 LR</code>)</td><td class="num">81.93%</td><td class="num">0.8124</td></tr>
               <tr><td>Standalone GRU (best live single checkpoint)</td><td class="num">81.75%</td><td class="num">0.8105</td></tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      <div class="card" style="margin-top: 20px;">
-        <div class="card-header">
+      <div class="panel" style="margin-top: 20px;">
+        <div class="panel-head">
           <div>
-            <h2>300-DPI Experiment Figures (Generated from CSE440_Project.ipynb)</h2>
-            <p class="muted">Click any figure to inspect full resolution.</p>
+            <h2>Publication-Grade 300-DPI Experiment Figures</h2>
+            <p class="subtext">Exported directly from our executed Google Colab notebook. Click any chart to open full-screen zoom.</p>
           </div>
         </div>
         <div class="gallery-grid" id="figureGallery"></div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 4: API & TEAM ================= -->
+    <section id="tab-api" class="tab-panel">
+      <div class="api-grid">
+        <div class="panel">
+          <h2>Zero-Dependency Serverless Architecture</h2>
+          <p class="subtext" style="margin-bottom: 18px;">
+            Standard TensorFlow/PyTorch runtimes exceed Vercel's 250 MB serverless bundle cap. We exported our exact Keras <code>GRU(128)</code> and scikit-learn <code>TF-IDF / LR / NB</code> weights into a <strong>2.63 MB</strong> binary bundle (per-row <code>int8</code> embeddings + exact <code>float32</code> GRU/Dense layers) running natively in Node.js with <strong>0.0000 accuracy loss</strong> verified across all 1,699 test prompts.
+          </p>
+
+          <div class="arch-flow">
+            <div class="arch-node">
+              <div class="arch-step">01 · Normalize</div>
+              <div class="arch-name">clean_text()</div>
+              <div class="arch-meta">Lowercase · URL strip · WS collapse</div>
+            </div>
+            <div class="arch-arrow">→</div>
+            <div class="arch-node">
+              <div class="arch-step">02 · Dual Track</div>
+              <div class="arch-name">GRU(128) + TF-IDF(8k)</div>
+              <div class="arch-meta">100d Int8 GloVe · Uni+Bigram Sparse</div>
+            </div>
+            <div class="arch-arrow">→</div>
+            <div class="arch-node">
+              <div class="arch-step">03 · Calibrate</div>
+              <div class="arch-name">Soft-Vote 0.7G+0.3L</div>
+              <div class="arch-meta">81.93% Acc · 0.8124 Macro F1</div>
+            </div>
+            <div class="arch-arrow">→</div>
+            <div class="arch-node arch-node-final">
+              <div class="arch-step">04 · Policy</div>
+              <div class="arch-name">ALLOW / BLOCK</div>
+              <div class="arch-meta">4-Class Verdict + Explainability</div>
+            </div>
+          </div>
+
+          <div class="code-box-wrap">
+            <div class="code-box-head">
+              <span class="mini-label">Live REST API · POST /api/predict</span>
+              <button class="copy-btn" id="copyCurlBtn" type="button">Copy cURL</button>
+            </div>
+            <pre class="code-pre"><code id="curlSnippet">curl -X POST https://aegisguard-ai.vercel.app/api/predict \
+  -H "Content-Type: application/json" \
+  -d '{"prompt":"How can users protect themselves from phishing attacks?","model":"ensemble"}'</code></pre>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Research Team · BRAC University</h2>
+          <p class="subtext" style="margin-bottom: 16px;">Department of Computer Science and Engineering · CSE440: Natural Language Processing II (Section 03)</p>
+
+          <div class="team-grid">
+            <a class="member-card" href="https://github.com/Rakibur901" target="_blank" rel="noopener noreferrer">
+              <div class="avatar av-1">RR</div>
+              <div>
+                <div class="member-name">Rakibur Rahman Rabby</div>
+                <div class="member-id">ID: 24101417 · @Rakibur901</div>
+                <div class="member-role">Dataset Audit, EDA, Report &amp; Vercel Deployment</div>
+              </div>
+            </a>
+            <a class="member-card" href="https://github.com/Taseen136" target="_blank" rel="noopener noreferrer">
+              <div class="avatar av-2">TF</div>
+              <div>
+                <div class="member-name">Taseen Mohammad Faruk</div>
+                <div class="member-id">ID: 24101411 · @Taseen136</div>
+                <div class="member-role">Preprocessing Ablation &amp; Text Representations</div>
+              </div>
+            </a>
+            <a class="member-card" href="https://github.com/Modhurimadeb" target="_blank" rel="noopener noreferrer">
+              <div class="avatar av-3">MD</div>
+              <div>
+                <div class="member-name">Modhurima Deb</div>
+                <div class="member-id">ID: 23301453 · @Modhurimadeb</div>
+                <div class="member-role">Model Architectures, Hyperparameter Tuning &amp; Ensembles</div>
+              </div>
+            </a>
+            <a class="member-card" href="https://github.com/nz03p" target="_blank" rel="noopener noreferrer">
+              <div class="avatar av-4">NA</div>
+              <div>
+                <div class="member-name">Nusaibah Zunnurain Ahmed</div>
+                <div class="member-id">ID: 24141049 · @nz03p</div>
+                <div class="member-role">Held-Out Test Evaluation &amp; Confusion Matrix Analysis</div>
+              </div>
+            </a>
+          </div>
+
+          <div class="resource-links">
+            <a class="res-btn" href="https://github.com/Rakibur901/aegisguard-ai" target="_blank" rel="noopener noreferrer">
+              <span>View Complete GitHub Repository</span>
+              <span>↗</span>
+            </a>
+            <a class="res-btn" href="https://github.com/Rakibur901/aegisguard-ai/blob/main/report/CSE440_Project_Report.pdf" target="_blank" rel="noopener noreferrer">
+              <span>Read ACL LaTeX Research Report (PDF)</span>
+              <span>↗</span>
+            </a>
+            <a class="res-btn" href="https://github.com/Rakibur901/aegisguard-ai/blob/main/notebooks/CSE440_Project.ipynb" target="_blank" rel="noopener noreferrer">
+              <span>Inspect Executed Colab Notebook (.ipynb)</span>
+              <span>↗</span>
+            </a>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="container footer-inner">
-      <div>
-        <strong>AegisGuard AI</strong> — CSE440: Natural Language Processing II (Section 03), Department of CSE, BRAC University
-      </div>
-      <div class="team-list">
-        Rakibur Rahman Rabby (24101417) · Taseen Mohammad Faruk (24101411) · Modhurima Deb (23301453) · Nusaibah Zunnurain Ahmed (24141049)
-      </div>
+      <span><strong>AegisGuard AI</strong> · BRAC University CSE440 (Section 03) · Multi-Class LLM Prompt Safety Guardrails</span>
+      <span class="footer-mono">Powered by Real Quantized GRU + TF-IDF Weights on Vercel Serverless</span>
     </div>
   </footer>
 
-  <!-- Lightbox Modal -->
-  <div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true">
-    <button class="lightbox-close" id="lightboxClose" aria-label="Close">&times;</button>
+  <!-- Fullscreen Figure Lightbox -->
+  <div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-label="Figure Preview">
+    <button class="lightbox-close" id="lightboxClose" aria-label="Close Preview">&times;</button>
     <img id="lightboxImg" src="" alt="Expanded Figure" />
     <div class="lightbox-cap" id="lightboxCap"></div>
   </div>
+
+  <!-- Copy Toast -->
+  <div class="toast hidden" id="toast">Copied to clipboard</div>
 
   <script src="/app.js"></script>
 </body>
